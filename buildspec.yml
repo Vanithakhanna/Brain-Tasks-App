@@ -11,26 +11,34 @@ env:
 phases:
   install:
     commands:
-      - echo "Installing kubectl and Kaniko..."
+      - mkdir -p $HOME/bin
+      - export PATH=$HOME/bin:$PATH
+      - echo "Downloading kubectl..."
       - curl -LO "https://k8s.io(curl -L -s https://k8s.io)/bin/linux/amd64/kubectl"
-      - chmod +x kubectl && mv kubectl /usr/local/bin/
-      - curl -L https://github.com | tar -xz -C /usr/local/bin/
+      - chmod +x kubectl && mv kubectl $HOME/bin/
+      - echo "Downloading Kaniko executor..."
+      - curl -L "https://github.com" -o $HOME/bin/executor || curl -L "https://googleapis.com" -o $HOME/bin/executor
+      - chmod +x $HOME/bin/executor
 
   pre_build:
     commands:
-      - echo "Configuring ECR credentials for Kaniko..."
-      - mkdir -p /kaniko/.docker
-      - ECR_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
-      - AUTH=$(aws ecr get-login-password --region $AWS_DEFAULT_REGION | base64 -w 0)
-      - echo "{\"auths\":{\"$ECR_URI\":{\"username\":\"AWS\",\"password\":\"$(aws ecr get-login-password --region $AWS_DEFAULT_REGION)\"}}}" > /kaniko/.docker/config.json
+      - export PATH=$HOME/bin:$PATH
+      - echo "Configuring ECR login for Kaniko..."
+      - mkdir -p $HOME/.docker
+      - ECR_REGISTRY="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
+      - PASSWORD=$(aws ecr get-login-password --region $AWS_DEFAULT_REGION)
+      - printf '{"auths":{"%s":{"username":"AWS","password":"%s"}}}' "$ECR_REGISTRY" "$PASSWORD" > $HOME/.docker/config.json
 
   build:
     commands:
-      - echo "Building and pushing Docker image using Kaniko..."
-      - /kaniko/executor --context . --dockerfile Dockerfile --destination "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
+      - export PATH=$HOME/bin:$PATH
+      - export DOCKER_CONFIG=$HOME/.docker
+      - echo "Building and pushing Docker image to ECR..."
+      - executor --context . --dockerfile Dockerfile --destination "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
 
   post_build:
     commands:
+      - export PATH=$HOME/bin:$PATH
       - echo "Updating kubeconfig and deploying to EKS..."
       - aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name $CLUSTER_NAME
       - kubectl apply -f deployment.yaml
