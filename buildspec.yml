@@ -4,14 +4,18 @@ env:
   variables:
     AWS_DEFAULT_REGION: "ap-south-1"
     CLUSTER_NAME: "brain-tasks-cluster"
+    K8S_HOST: "dl.k8s.io"
+    K8S_VER: "v1.31.0"
+    K8S_PATH: "bin/linux/amd64/kubectl"
 
 phases:
   install:
     commands:
       - mkdir -p $HOME/bin
       - export PATH=$HOME/bin:$PATH
-      - curl -LO "https://k8s.io"
-      - chmod +x kubectl && mv kubectl $HOME/bin/
+      - curl -fL "https://${K8S_HOST}/release/${K8S_VER}/${K8S_PATH}" -o $HOME/bin/kubectl
+      - chmod +x $HOME/bin/kubectl
+      - kubectl version --client
 
   post_build:
     commands:
