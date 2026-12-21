@@ -1,24 +1,37 @@
 version: 0.2
 
+env:
+  variables:
+    AWS_DEFAULT_REGION: "ap-south-1"
+    AWS_ACCOUNT_ID: "669825396248"
+    IMAGE_REPO_NAME: "brain-tasks-app"
+    IMAGE_TAG: "latest"
+    CLUSTER_NAME: "brain-tasks-cluster"
+
 phases:
+  install:
+    commands:
+      - echo "Installing kubectl and Kaniko..."
+      - curl -LO "https://k8s.io(curl -L -s https://k8s.io)/bin/linux/amd64/kubectl"
+      - chmod +x kubectl && mv kubectl /usr/local/bin/
+      - curl -L https://github.com | tar -xz -C /usr/local/bin/
+
   pre_build:
     commands:
-      - echo Logging in to Amazon ECR...
-      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com
-      - REPOSITORY_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com
-      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-7)
+      - echo "Configuring ECR credentials for Kaniko..."
+      - mkdir -p /kaniko/.docker
+      - ECR_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
+      - AUTH=$(aws ecr get-login-password --region $AWS_DEFAULT_REGION | base64 -w 0)
+      - echo "{\"auths\":{\"$ECR_URI\":{\"username\":\"AWS\",\"password\":\"$(aws ecr get-login-password --region $AWS_DEFAULT_REGION)\"}}}" > /kaniko/.docker/config.json
+
   build:
     commands:
-      - echo Building the Docker image...
-      - docker build -t $REPOSITORY_URI:latest .
-      - docker tag $REPOSITORY_URI:latest $REPOSITORY_URI:$IMAGE_TAG
+      - echo "Building and pushing Docker image using Kaniko..."
+      - /kaniko/executor --context . --dockerfile Dockerfile --destination "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_https://amazonaws.com"
+
   post_build:
     commands:
-      - echo Pushing the Docker image...
-      - docker push $REPOSITORY_URI:latest
-      - docker push $REPOSITORY_URI:$IMAGE_TAG
-      - echo Updating kubeconfig and deploying to EKS...
-      - aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name brain-tasks-cluster
+      - echo "Updating kubeconfig and deploying to EKS..."
+      - aws eks update-kubeconfig --region $AWS_DEFAULT_REGION --name $CLUSTER_NAME
       - kubectl apply -f deployment.yaml
       - kubectl apply -f service.yaml
-      - kubectl rollout restart deployment/brain-tasks-deployment
